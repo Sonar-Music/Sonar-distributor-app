@@ -47,6 +47,30 @@ public class TrackService
         return await _apiClient.PutAsync<object>($"/api/Track/{trackId}/visibility?visibilityStatusId={visibilityStatusId}");
     }
 
+    /// <summary>
+    /// Поиск артистов по запросу
+    /// </summary>
+    public async Task<ApiResponse<IEnumerable<ArtistDTO>>> SearchArtistsAsync(string query)
+    {
+        return await _apiClient.GetAsync<IEnumerable<ArtistDTO>>($"/api/AuthDistributor/artists/search?query={Uri.EscapeDataString(query)}");
+    }
+
+    /// <summary>
+    /// Получить состояние видимости трека
+    /// </summary>
+    public async Task<ApiResponse<VisibilityStateDTO>> GetTrackVisibilityAsync(int trackId)
+    {
+        return await _apiClient.GetAsync<VisibilityStateDTO>($"/api/AuthDistributor/track/{trackId}/visibility");
+    }
+
+    /// <summary>
+    /// Обновить состояние видимости трека
+    /// </summary>
+    public async Task<ApiResponse<object>> UpdateTrackVisibilityStateAsync(int trackId, UpdateVisibilityStateDTO dto)
+    {
+        return await _apiClient.PutAsync<object>($"/api/AuthDistributor/track/{trackId}/visibility", dto);
+    }
+
     public async Task<ApiResponse<CursorPageDTO<TrackDTO>>> GetPlaylistTracksAsync(int playlistId, string? after = null, int limit = 20)
     {
         var endpoint = $"/api/Playlist/{playlistId}/tracks?limit={limit}";

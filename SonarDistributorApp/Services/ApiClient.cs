@@ -46,6 +46,36 @@ public class ApiClient
         return $"{_config.BaseUrl}/api/blob/{imageId}";
     }
 
+    public async Task<byte[]?> GetBlobAsync(int fileId, CancellationToken cancellationToken = default)
+    {
+        var startTime = DateTime.UtcNow;
+        try
+        {
+            var endpoint = $"/api/blob/{fileId}";
+            LogService.LogRequest("GET", endpoint);
+            var response = await _httpClient.GetAsync(endpoint, cancellationToken);
+            var duration = DateTime.UtcNow - startTime;
+            
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                LogService.LogResponse("GET", endpoint, (int)response.StatusCode, $"[Blob data: {bytes.Length} bytes]", duration);
+                return bytes;
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                LogService.LogResponse("GET", endpoint, (int)response.StatusCode, content, duration);
+                return null;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            LogService.LogError($"GET /api/blob/{fileId} - Network error", ex);
+            return null;
+        }
+    }
+
     public async Task<ApiResponse<T>> GetAsync<T>(string endpoint, CancellationToken cancellationToken = default)
     {
         var startTime = DateTime.UtcNow;

@@ -282,5 +282,29 @@ public class AlbumService
             _ => "audio/mpeg" // Default fallback
         };
     }
+
+    /// <summary>
+    /// Получить список всех статусов видимости
+    /// </summary>
+    public async Task<ApiResponse<IEnumerable<VisibilityStatusDTO>>> GetVisibilityStatusesAsync()
+    {
+        return await _apiClient.GetAsync<IEnumerable<VisibilityStatusDTO>>("/api/AuthDistributor/visibility-statuses");
+    }
+
+    /// <summary>
+    /// Получить состояние видимости альбома
+    /// </summary>
+    public async Task<ApiResponse<VisibilityStateDTO>> GetAlbumVisibilityAsync(int albumId)
+    {
+        return await _apiClient.GetAsync<VisibilityStateDTO>($"/api/AuthDistributor/album/{albumId}/visibility");
+    }
+
+    /// <summary>
+    /// Обновить состояние видимости альбома
+    /// </summary>
+    public async Task<ApiResponse<object>> UpdateAlbumVisibilityAsync(int albumId, UpdateVisibilityStateDTO dto)
+    {
+        return await _apiClient.PutAsync<object>($"/api/AuthDistributor/album/{albumId}/visibility", dto);
+    }
 }
 

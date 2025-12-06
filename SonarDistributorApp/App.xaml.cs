@@ -20,6 +20,7 @@ namespace SonarDistributorApp
 
         public static IConfiguration Configuration { get; private set; } = null!;
         public static Config AppConfig { get; private set; } = null!;
+        public static Services.BlobService? BlobServiceInstance { get; set; }
 
         protected override void OnStartup(StartupEventArgs e)
         {

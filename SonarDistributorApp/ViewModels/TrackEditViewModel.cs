@@ -9,7 +9,7 @@ namespace SonarDistributorApp.ViewModels;
 public partial class TrackEditViewModel : ObservableObject
 {
     private readonly TrackService _trackService;
-    private readonly UserService _userService;
+    private readonly AlbumService _albumService;
     private readonly TrackDTO _originalTrack;
 
     [ObservableProperty]
@@ -21,12 +21,11 @@ public partial class TrackEditViewModel : ObservableObject
     [ObservableProperty]
     private bool drivingDisturbingNoises;
 
-    // Только авторы-пользователи (ArtistId != null)
     [ObservableProperty]
     private ObservableCollection<AuthorDTO> userArtists = new();
 
     [ObservableProperty]
-    private string searchNickname = string.Empty;
+    private string searchArtistName = string.Empty;
 
     [ObservableProperty]
     private bool isSearching;
@@ -35,7 +34,7 @@ public partial class TrackEditViewModel : ObservableObject
     private string? searchErrorMessage;
 
     [ObservableProperty]
-    private NonSensetiveUserDTO? foundUser;
+    private ArtistDTO? foundArtist;
 
     [ObservableProperty]
     private bool isLoading;
@@ -49,61 +48,77 @@ public partial class TrackEditViewModel : ObservableObject
     [ObservableProperty]
     private int durationInSeconds;
 
+    // Visibility properties
+    [ObservableProperty]
+    private VisibilityStateDTO? visibilityState;
+
+    [ObservableProperty]
+    private ObservableCollection<VisibilityStatusDTO> availableVisibilityStatuses = new();
+
+    [ObservableProperty]
+    private int? selectedVisibilityStatusId;
+
+    [ObservableProperty]
+    private DateTime? setPublicOnDate;
+
     public TrackDTO Track => _originalTrack;
 
     public event Action<TrackDTO>? TrackUpdated;
     public event Action? RequestClose;
 
-    public TrackEditViewModel(TrackService trackService, UserService userService, TrackDTO track)
+    public TrackEditViewModel(TrackService trackService, AlbumService albumService, TrackDTO track)
     {
         _trackService = trackService;
-        _userService = userService;
+        _albumService = albumService;
         _originalTrack = track;
         Title = track.Title;
         IsExplicit = track.IsExplicit;
         DrivingDisturbingNoises = track.DrivingDisturbingNoises;
         DurationInSeconds = track.DurationInSeconds;
         
-        // Загружаем всех авторов (показываем всех, фильтрация по типу будет на сервере)
-        // В будущем можно добавить фильтрацию только пользователей
+        // Загружаем всех авторов
         foreach (var artist in track.Artists)
         {
             UserArtists.Add(artist);
         }
+
+        // Загружаем статусы видимости, затем текущее состояние
+        _ = LoadVisibilityAndStatusAsync();
     }
 
     [RelayCommand]
-    private async Task SearchUserAsync()
+    private async Task SearchArtistAsync()
     {
-        if (string.IsNullOrWhiteSpace(SearchNickname))
+        if (string.IsNullOrWhiteSpace(SearchArtistName))
         {
-            SearchErrorMessage = "Введите ник пользователя";
-            FoundUser = null;
+            SearchErrorMessage = "Введите имя артиста";
+            FoundArtist = null;
             return;
         }
 
         IsSearching = true;
         SearchErrorMessage = null;
-        FoundUser = null;
+        FoundArtist = null;
 
         try
         {
-            var response = await _userService.SearchUserByNicknameAsync(SearchNickname.Trim());
-            if (response.Success && response.Data != null)
+            var response = await _trackService.SearchArtistsAsync(SearchArtistName.Trim());
+            if (response.Success && response.Data != null && response.Data.Any())
             {
-                FoundUser = response.Data;
+                // Берем первого найденного артиста
+                FoundArtist = response.Data.First();
                 SearchErrorMessage = null;
             }
             else
             {
-                SearchErrorMessage = response.Message ?? "Пользователь не найден";
-                FoundUser = null;
+                SearchErrorMessage = response.Message ?? "Артист не найден";
+                FoundArtist = null;
             }
         }
         catch (Exception ex)
         {
             SearchErrorMessage = $"Ошибка поиска: {ex.Message}";
-            FoundUser = null;
+            FoundArtist = null;
         }
         finally
         {
@@ -112,15 +127,17 @@ public partial class TrackEditViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task AddFoundUserAsArtistAsync()
+    private async Task AddFoundArtistAsAuthorAsync()
     {
-        if (FoundUser == null)
+        if (FoundArtist == null)
             return;
 
-        // Проверяем, не добавлен ли уже этот пользователь (по PublicIdentifier)
-        if (UserArtists.Any(a => a.Pseudonym.Equals(FoundUser.PublicIdentifier, StringComparison.OrdinalIgnoreCase)))
+        // Проверяем, не добавлен ли уже этот артист (по ArtistId или по имени)
+        if (UserArtists.Any(a => 
+            (a.ArtistId.HasValue && a.ArtistId.Value == FoundArtist.Id) ||
+            a.Pseudonym.Equals(FoundArtist.Name, StringComparison.OrdinalIgnoreCase)))
         {
-            SearchErrorMessage = "Этот пользователь уже добавлен как автор";
+            SearchErrorMessage = "Этот артист уже добавлен как автор";
             return;
         }
 
@@ -130,13 +147,11 @@ public partial class TrackEditViewModel : ObservableObject
 
         try
         {
-            // Создаем AuthorDTO для пользователя
-            // Используем PublicIdentifier как Pseudonym
-            // ArtistId оставляем null - сервер создаст TrackArtist только с Pseudonym
+            // Создаем AuthorDTO для артиста с ArtistId
             var authorDto = new AuthorDTO
             {
-                Pseudonym = FoundUser.PublicIdentifier,
-                ArtistId = null // Пользователи добавляются без ArtistId, только с Pseudonym
+                Pseudonym = FoundArtist.Name,
+                ArtistId = FoundArtist.Id
             };
 
             var response = await _trackService.AddArtistToTrackAsync(_originalTrack.Id, authorDto);
@@ -144,21 +159,18 @@ public partial class TrackEditViewModel : ObservableObject
             {
                 // Обновляем список авторов
                 UserArtists.Add(authorDto);
-                FoundUser = null;
-                SearchNickname = string.Empty;
+                FoundArtist = null;
+                SearchArtistName = string.Empty;
                 SuccessMessage = $"Автор '{authorDto.Pseudonym}' успешно добавлен";
                 
                 // Обновляем трек
                 var trackResponse = await _trackService.GetTrackByIdAsync(_originalTrack.Id);
                 if (trackResponse.Success && trackResponse.Data != null)
                 {
-                    // Обновляем список авторов из ответа (только пользователи)
+                    // Обновляем список авторов из ответа
                     UserArtists.Clear();
                     foreach (var artist in trackResponse.Data.Artists)
                     {
-                        // Показываем только авторов-пользователей (ArtistId != null)
-                        // Но так как мы добавляем без ArtistId, показываем всех
-                        // TODO: Уточнить логику отображения
                         UserArtists.Add(artist);
                     }
                     TrackUpdated?.Invoke(trackResponse.Data);
@@ -216,6 +228,121 @@ public partial class TrackEditViewModel : ObservableObject
             else
             {
                 ErrorMessage = response.Message ?? "Ошибка обновления трека";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка: {ex.Message}";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task LoadVisibilityAndStatusAsync()
+    {
+        await LoadVisibilityStatusesAsync();
+        await LoadTrackVisibilityAsync();
+    }
+
+    [RelayCommand]
+    private async Task LoadVisibilityStatusesAsync()
+    {
+        try
+        {
+            var response = await _albumService.GetVisibilityStatusesAsync();
+            if (response.Success && response.Data != null)
+            {
+                AvailableVisibilityStatuses.Clear();
+                foreach (var status in response.Data)
+                {
+                    AvailableVisibilityStatuses.Add(status);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.LogError($"Ошибка загрузки статусов видимости: {ex.Message}", ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadTrackVisibilityAsync()
+    {
+        try
+        {
+            var response = await _trackService.GetTrackVisibilityAsync(_originalTrack.Id);
+            if (response.Success && response.Data != null)
+            {
+                VisibilityState = response.Data;
+                
+                // Устанавливаем SelectedVisibilityStatusId только если статусы уже загружены
+                // и выбранный статус существует в списке
+                if (AvailableVisibilityStatuses.Any(s => s.Id == response.Data.StatusId))
+                {
+                    SelectedVisibilityStatusId = response.Data.StatusId;
+                }
+                else if (AvailableVisibilityStatuses.Any())
+                {
+                    // Если текущий статус не найден, используем первый доступный
+                    SelectedVisibilityStatusId = AvailableVisibilityStatuses.First().Id;
+                }
+                
+                SetPublicOnDate = response.Data.SetPublicOn;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.LogError($"Ошибка загрузки видимости трека: {ex.Message}", ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateTrackVisibilityAsync()
+    {
+        // Проверяем, что статусы загружены
+        if (!AvailableVisibilityStatuses.Any())
+        {
+            ErrorMessage = "Статусы видимости еще не загружены. Пожалуйста, подождите...";
+            return;
+        }
+
+        if (!SelectedVisibilityStatusId.HasValue || SelectedVisibilityStatusId.Value <= 0)
+        {
+            ErrorMessage = "Выберите статус видимости";
+            return;
+        }
+
+        // Проверяем, что выбранный статус существует в списке доступных
+        if (!AvailableVisibilityStatuses.Any(s => s.Id == SelectedVisibilityStatusId.Value))
+        {
+            ErrorMessage = "Выбранный статус видимости недействителен";
+            return;
+        }
+
+        IsLoading = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            var updateDto = new UpdateVisibilityStateDTO
+            {
+                VisibilityStatusId = SelectedVisibilityStatusId.Value,
+                SetPublicOn = SetPublicOnDate
+            };
+
+            var response = await _trackService.UpdateTrackVisibilityStateAsync(_originalTrack.Id, updateDto);
+            if (response.Success)
+            {
+                SuccessMessage = "Видимость трека успешно обновлена";
+                // Перезагружаем состояние видимости
+                await LoadTrackVisibilityAsync();
+            }
+            else
+            {
+                ErrorMessage = response.Message ?? "Ошибка обновления видимости";
             }
         }
         catch (Exception ex)

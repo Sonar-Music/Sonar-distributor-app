@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly FfmpegService _ffmpegService;
     private readonly ImageDownloadService _imageDownloadService;
     private readonly UserService _userService;
+    private readonly BlobService _blobService;
 
     public MainWindow()
     {
@@ -37,6 +38,10 @@ public partial class MainWindow : Window
         _musicDownloadService = new MusicDownloadService();
         _ffmpegService = new FfmpegService();
         _imageDownloadService = new ImageDownloadService();
+        _blobService = new BlobService(_apiClient);
+
+        // Register BlobService in App for global access
+        App.BlobServiceInstance = _blobService;
 
         // Subscribe to 401 Unauthorized events
         _apiClient.Unauthorized += ApiClient_Unauthorized;

@@ -4,11 +4,7 @@ using SonarDistributorApp.Models.DTOs;
 using SonarDistributorApp.Services;
 using System.Collections.ObjectModel;
 using System.IO;
-using System;
-using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 
 namespace SonarDistributorApp.ViewModels;
 
@@ -28,7 +24,7 @@ public partial class LinkDownloadViewModel : ObservableObject
     private ObservableCollection<FoundTrackDTO> foundTracks = new();
 
     private ObservableCollection<FoundTrackDTO> _selectedTracks = new();
-    
+
     public ObservableCollection<FoundTrackDTO> SelectedTracks
     {
         get => _selectedTracks;
@@ -38,18 +34,18 @@ public partial class LinkDownloadViewModel : ObservableObject
             {
                 _selectedTracks.CollectionChanged -= SelectedTracks_CollectionChanged;
             }
-            
+
             SetProperty(ref _selectedTracks, value);
-            
+
             if (_selectedTracks != null)
             {
                 _selectedTracks.CollectionChanged += SelectedTracks_CollectionChanged;
             }
-            
+
             UpdateSelectAllState();
         }
     }
-    
+
     private void SelectedTracks_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
         UpdateSelectAllState();
@@ -90,7 +86,7 @@ public partial class LinkDownloadViewModel : ObservableObject
         _ffmpegService = ffmpegService;
         _albumId = albumId;
         _uploadViewModel = uploadViewModel;
-        
+
         // Subscribe to collection changes for "Select All" functionality
         _selectedTracks.CollectionChanged += SelectedTracks_CollectionChanged;
 
@@ -126,7 +122,7 @@ public partial class LinkDownloadViewModel : ObservableObject
         try
         {
             var tracks = await _musicFinderService.FindAsync(Link);
-            
+
             if (tracks == null || !tracks.Any())
             {
                 ErrorMessage = "Треки не найдены. Проверьте ссылку.";
@@ -134,13 +130,13 @@ public partial class LinkDownloadViewModel : ObservableObject
                 return;
             }
 
-                   foreach (var track in tracks)
-                   {
-                       FoundTracks.Add(track);
-                   }
+            foreach (var track in tracks)
+            {
+                FoundTracks.Add(track);
+            }
 
-                   CurrentStatus = $"Найдено треков: {tracks.Count}";
-                   IsAllSelected = false;
+            CurrentStatus = $"Найдено треков: {tracks.Count}";
+            IsAllSelected = false;
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("Spotify"))
         {
@@ -174,7 +170,7 @@ public partial class LinkDownloadViewModel : ObservableObject
         {
             SelectedTracks.Add(track);
         }
-        
+
         // Update "Select All" checkbox state
         UpdateSelectAllState();
     }
@@ -196,7 +192,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                 SelectedTracks.Add(track);
             }
         }
-        
+
         IsAllSelected = !IsAllSelected;
     }
 
@@ -207,8 +203,8 @@ public partial class LinkDownloadViewModel : ObservableObject
             IsAllSelected = false;
             return;
         }
-        
-        IsAllSelected = SelectedTracks.Count == FoundTracks.Count && 
+
+        IsAllSelected = SelectedTracks.Count == FoundTracks.Count &&
                        FoundTracks.All(t => SelectedTracks.Contains(t));
     }
 
@@ -241,7 +237,7 @@ public partial class LinkDownloadViewModel : ObservableObject
         try
         {
             LogService.LogRequest("DOWNLOAD_SELECTED_TRACKS", $"Начало загрузки {totalTracks} треков в альбом {_albumId.Value} (многопоточная загрузка)");
-            
+
             // Ограничение количества одновременных загрузок (3-5 потоков)
             const int maxConcurrentDownloads = 4;
             var semaphore = new SemaphoreSlim(maxConcurrentDownloads, maxConcurrentDownloads);
@@ -258,7 +254,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                     {
                         CurrentStatus = $"Загрузка {trackIndex + 1}/{totalTracks}: {track.Name}";
                     }
-                    
+
                     LogService.LogRequest("DOWNLOAD_TRACK_TO_ALBUM", $"Трек {trackIndex + 1}/{totalTracks}: {track.Name} (Link: {track.Link})");
 
                     try
@@ -277,7 +273,7 @@ public partial class LinkDownloadViewModel : ObservableObject
 
                         LogService.LogRequest("DOWNLOAD_TRACK_TO_ALBUM", $"Скачивание трека {track.Name} в {tempFilePath}");
                         var downloadStartTime = DateTime.UtcNow;
-                        
+
                         try
                         {
                             // Try yt-dlp first (can convert to MP3 directly)
@@ -289,7 +285,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                             LogService.LogRequest("DOWNLOAD_TRACK_TO_ALBUM", "yt-dlp недоступен, используется YoutubeExplode");
                             await _musicDownloadService.DownloadAsync(track.Link, tempFilePath, SonarDistributorApp.Services.DownloadProvider.YoutubeExplode);
                         }
-                        
+
                         var downloadDuration = DateTime.UtcNow - downloadStartTime;
                         LogService.LogResponse("DOWNLOAD_TRACK_TO_ALBUM", track.Name, 200, $"Скачивание завершено за {downloadDuration.TotalSeconds:F1}с", downloadDuration);
 
@@ -303,18 +299,18 @@ public partial class LinkDownloadViewModel : ObservableObject
                         var fileInfo = new FileInfo(tempFilePath);
                         var originalSize = fileInfo.Length;
                         var finalFilePath = tempFilePath;
-                        
+
                         // Check actual file format by reading file signature
                         var actualFormat = await DetectFileFormatAsync(tempFilePath);
                         var isMp3 = actualFormat == "mp3";
-                        
+
                         if (!isMp3)
                         {
                             if (_ffmpegService.IsAvailable())
                             {
                                 LogService.LogRequest("CONVERT_TO_MP3", $"Файл {track.Name} не является MP3, конвертация через FFmpeg...");
                                 var convertedPath = await _ffmpegService.ConvertToMp3Async(tempFilePath);
-                                
+
                                 if (convertedPath != null && File.Exists(convertedPath))
                                 {
                                     // Delete original file and use converted one
@@ -323,7 +319,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                                         File.Delete(tempFilePath);
                                     }
                                     catch { }
-                                    
+
                                     finalFilePath = convertedPath;
                                     LogService.LogResponse("CONVERT_TO_MP3", track.Name, 200, "Конвертация в MP3 успешна", TimeSpan.Zero);
                                 }
@@ -343,68 +339,68 @@ public partial class LinkDownloadViewModel : ObservableObject
                                 return;
                             }
                         }
-                        
+
                         var finalFileInfo = new FileInfo(finalFilePath);
                         var finalSize = finalFileInfo.Length;
-                        
+
                         // Sanitize filename - remove invalid characters and ensure .mp3 extension
                         var sanitizedFileName = SanitizeFileName(track.Name);
                         var fileName = $"{sanitizedFileName}.mp3";
-                        
+
                         LogService.LogRequest("UPLOAD_TRACK_TO_ALBUM", $"Загрузка трека {track.Name} в альбом {_albumId.Value} (размер: {finalSize / 1024.0 / 1024.0:F2} MB, имя файла: {fileName}, путь: {finalFilePath})");
                         var uploadStartTime = DateTime.UtcNow;
-                        
-                    // Upload to album
-                    // Pass the actual file path (finalFilePath) so GetContentTypeFromFileName can read the file signature
-                    // The fileName is used only for the form field name
-                    using var fileStream = File.OpenRead(finalFilePath);
-                    
-                    // Extract artists from track metadata
-                    // All track artists are extracted and sent as AdditionalArtists (AuthorDTO)
-                    // Server will automatically add album artists and merge with additional artists
-                    var trackArtists = new List<AuthorDTO>();
-                    if (!string.IsNullOrWhiteSpace(track.AuthorName))
-                    {
-                        // Parse authors (may be comma-separated)
-                        var artistNames = track.AuthorName
-                            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                            .Where(a => !string.IsNullOrWhiteSpace(a))
-                            .ToList();
-                        
-                        // Create AuthorDTO objects from artist names
-                        // ArtistId is not available from metadata, so it will be null
-                        // Server creates TrackArtist with Pseudonym as-is (does not search for artist in database)
-                        foreach (var artistName in artistNames)
+
+                        // Upload to album
+                        // Pass the actual file path (finalFilePath) so GetContentTypeFromFileName can read the file signature
+                        // The fileName is used only for the form field name
+                        using var fileStream = File.OpenRead(finalFilePath);
+
+                        // Extract artists from track metadata
+                        // All track artists are extracted and sent as AdditionalArtists (AuthorDTO)
+                        // Server will automatically add album artists and merge with additional artists
+                        var trackArtists = new List<AuthorDTO>();
+                        if (!string.IsNullOrWhiteSpace(track.AuthorName))
                         {
-                            trackArtists.Add(new AuthorDTO
+                            // Parse authors (may be comma-separated)
+                            var artistNames = track.AuthorName
+                                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                .Where(a => !string.IsNullOrWhiteSpace(a))
+                                .ToList();
+
+                            // Create AuthorDTO objects from artist names
+                            // ArtistId is not available from metadata, so it will be null
+                            // Server creates TrackArtist with Pseudonym as-is (does not search for artist in database)
+                            foreach (var artistName in artistNames)
                             {
-                                Pseudonym = artistName,
-                                ArtistId = null // Pseudonym will be stored as-is, no database lookup
-                            });
+                                trackArtists.Add(new AuthorDTO
+                                {
+                                    Pseudonym = artistName,
+                                    ArtistId = null // Pseudonym will be stored as-is, no database lookup
+                                });
+                            }
+
+                            if (trackArtists.Any())
+                            {
+                                LogService.LogRequest("TRACK_ARTISTS", $"Трек '{track.Name}': авторы трека ({trackArtists.Count}): {string.Join(", ", trackArtists.Select(a => a.Pseudonym))}");
+                            }
                         }
-                        
-                        if (trackArtists.Any())
-                        {
-                            LogService.LogRequest("TRACK_ARTISTS", $"Трек '{track.Name}': авторы трека ({trackArtists.Count}): {string.Join(", ", trackArtists.Select(a => a.Pseudonym))}");
-                        }
-                    }
-                    
-                    var response = await _albumService.AddTrackToAlbumAsync(
-                        _albumId.Value,
-                        track.Name,
-                        isExplicit: false,
-                        drivingDisturbingNoises: false,
-                        lowQualityFile: fileStream,
-                        lowQualityFileName: finalFilePath, // Pass actual path for format detection
-                        mediumQualityFile: null,
-                        mediumQualityFileName: null,
-                        highQualityFile: null,
-                        highQualityFileName: null,
-                        additionalArtists: trackArtists.Any() ? trackArtists : null
-                    );
+
+                        var response = await _albumService.AddTrackToAlbumAsync(
+                            _albumId.Value,
+                            track.Name,
+                            isExplicit: false,
+                            drivingDisturbingNoises: false,
+                            lowQualityFile: fileStream,
+                            lowQualityFileName: finalFilePath, // Pass actual path for format detection
+                            mediumQualityFile: null,
+                            mediumQualityFileName: null,
+                            highQualityFile: null,
+                            highQualityFileName: null,
+                            additionalArtists: trackArtists.Any() ? trackArtists : null
+                        );
 
                         var uploadDuration = DateTime.UtcNow - uploadStartTime;
-                        
+
                         // Clean up temp file(s)
                         try
                         {
@@ -426,7 +422,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                         {
                             LogService.LogResponse("UPLOAD_TRACK_TO_ALBUM", track.Name, 200, $"Трек успешно загружен в альбом за {uploadDuration.TotalSeconds:F1}с", uploadDuration);
                             Interlocked.Increment(ref successCount);
-                            
+
                             // Authors are not automatically added to album authors
                             // Album authors should be set only from playlist/album metadata (e.g., Spotify)
                         }
@@ -459,7 +455,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             // Запускаем все задачи параллельно
             var tasks = SelectedTracks.Select((track, index) => ProcessTrackAsync(track, index)).ToArray();
             await Task.WhenAll(tasks);
-            
+
             var totalDuration = DateTime.UtcNow - startTime;
             LogService.LogResponse("DOWNLOAD_SELECTED_TRACKS", $"Альбом {_albumId.Value}", 200, $"Завершено: успешно {successCount}, ошибок {failCount}", totalDuration);
 
@@ -470,7 +466,7 @@ public partial class LinkDownloadViewModel : ObservableObject
                 {
                     SuccessMessage += $". Ошибок: {failCount}";
                 }
-                
+
                 // Close dialog after a short delay to show success message
                 await Task.Delay(1000);
                 DownloadCompleted?.Invoke(this, EventArgs.Empty);
@@ -534,7 +530,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             using var fileStream = File.OpenRead(filePath);
             var buffer = new byte[11]; // Read more bytes for better detection
             var bytesRead = await fileStream.ReadAsync(buffer, 0, 11);
-            
+
             if (bytesRead < 3)
             {
                 LogService.LogError($"Файл {filePath}: слишком маленький для проверки ({bytesRead} байт)", null);
@@ -549,7 +545,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             // 1. ID3 tag: "ID3" (49 44 33) - ID3v2 tag
             // 2. MPEG frame sync: FF followed by various values (E0-FF range for second byte)
             // 3. Some files might have other headers
-            
+
             // Check for ID3v2 tag (most common)
             if (bytesRead >= 3 && buffer[0] == 0x49 && buffer[1] == 0x44 && buffer[2] == 0x33)
             {
@@ -558,7 +554,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             }
 
             // Check for ID3v1 tag at the end (we'd need to check end of file, but let's focus on start)
-            
+
             // Check for MPEG frame sync (FF followed by E0-FF for second byte)
             // Valid MPEG audio sync patterns:
             // - FF E0-FF (MPEG-1 Layer 3)
@@ -569,7 +565,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             {
                 // Second byte should be in range E0-FF for MPEG audio
                 // But we also accept F0-FF for MPEG-2
-                if (buffer[1] >= 0xE0 && buffer[1] <= 0xFF)
+                if (buffer[1] is >= 0xE0 and <= 0xFF)
                 {
                     // Third byte should have specific patterns for MPEG audio
                     // Bit pattern: AAAAABBC (A = bitrate, B = sample rate, C = padding)
@@ -608,7 +604,7 @@ public partial class LinkDownloadViewModel : ObservableObject
             using var fileStream = File.OpenRead(filePath);
             var buffer = new byte[12];
             var bytesRead = await fileStream.ReadAsync(buffer, 0, 12);
-            
+
             if (bytesRead < 4)
                 return null;
 

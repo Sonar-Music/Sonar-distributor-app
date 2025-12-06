@@ -304,6 +304,16 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     
+                    <!-- Set Public On Date -->
+                    <TextBlock Text="Когда сделать альбом публичным (опционально)" 
+                              FontSize="14"
+                              Foreground="#B0B0B0"
+                              Margin="0,0,0,8"/>
+                    
+                    <DatePicker SelectedDate="{Binding SetPublicOnDate}"
+                               Style="{StaticResource ModernDatePicker}"
+                               Margin="0,0,0,24"/>
+                    
                     <!-- Upload Button -->
                     <Button Content="Загрузить альбом →"
                            Command="{Binding UploadAlbumCommand}"

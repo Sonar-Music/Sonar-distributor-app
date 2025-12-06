@@ -51,6 +51,9 @@ public partial class UploadViewModel : ObservableObject
     [ObservableProperty]
     private bool isPlaylistLoaded;
 
+    [ObservableProperty]
+    private DateTime? setPublicOnDate;
+
     public event Action<int, List<FoundTrackDTO>>? PlaylistAlbumCreated;
 
     public UploadViewModel(AlbumService albumService)
@@ -124,6 +127,13 @@ public partial class UploadViewModel : ObservableObject
             if (response.Success && response.Data != null)
             {
                 CreatedAlbumId = response.Data.Id;
+                
+                // Если указана дата публикации, устанавливаем видимость
+                if (SetPublicOnDate.HasValue)
+                {
+                    await SetAlbumVisibilityAfterCreationAsync(response.Data.Id);
+                }
+                
                 SuccessMessage = $"Альбом '{response.Data.Name}' успешно создан! Теперь вы можете добавить треки по ссылке.";
             }
             else
@@ -268,6 +278,12 @@ public partial class UploadViewModel : ObservableObject
                 CreatedAlbumId = response.Data.Id;
                 UploadProgress = 60;
                 
+                // Если указана дата публикации, устанавливаем видимость
+                if (SetPublicOnDate.HasValue)
+                {
+                    await SetAlbumVisibilityAfterCreationAsync(response.Data.Id);
+                }
+                
                 // Trigger event to open link download dialog with all tracks pre-selected
                 PlaylistAlbumCreated?.Invoke(response.Data.Id, PlaylistMetadata.Tracks);
                 
@@ -292,6 +308,50 @@ public partial class UploadViewModel : ObservableObject
         {
             IsLoading = false;
             UploadProgress = 0;
+        }
+    }
+
+    private async Task SetAlbumVisibilityAfterCreationAsync(int albumId)
+    {
+        try
+        {
+            // Загружаем список статусов видимости
+            var statusesResponse = await _albumService.GetVisibilityStatusesAsync();
+            if (statusesResponse.Success && statusesResponse.Data != null && statusesResponse.Data.Any())
+            {
+                // Ищем статус "Visible" или используем первый доступный
+                var visibleStatus = statusesResponse.Data.FirstOrDefault(s => 
+                    s.Name.Equals("Visible", StringComparison.OrdinalIgnoreCase)) 
+                    ?? statusesResponse.Data.FirstOrDefault();
+
+                if (visibleStatus != null && visibleStatus.Id > 0)
+                {
+                    var updateDto = new UpdateVisibilityStateDTO
+                    {
+                        VisibilityStatusId = visibleStatus.Id,
+                        SetPublicOn = SetPublicOnDate
+                    };
+
+                    var updateResponse = await _albumService.UpdateAlbumVisibilityAsync(albumId, updateDto);
+                    if (!updateResponse.Success)
+                    {
+                        LogService.LogError($"Ошибка установки видимости альбома: {updateResponse.Message}", null);
+                    }
+                }
+                else
+                {
+                    LogService.LogError("Не удалось найти подходящий статус видимости для установки", null);
+                }
+            }
+            else
+            {
+                LogService.LogError("Не удалось загрузить список статусов видимости", null);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.LogError($"Ошибка установки видимости альбома: {ex.Message}", ex);
+            // Не показываем ошибку пользователю, так как альбом уже создан
         }
     }
 }

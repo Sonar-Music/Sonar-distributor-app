@@ -61,15 +61,15 @@
                          Foreground="White"
                          Margin="0,0,0,24"/>
 
-                <!-- Artists (Users only) -->
-                <TextBlock Text="Авторы (пользователи)" 
+                <!-- Artists -->
+                <TextBlock Text="Авторы" 
                           FontSize="18"
                           FontWeight="SemiBold"
                           Foreground="White"
                           Margin="0,0,0,16"/>
 
-                <!-- Search User -->
-                <TextBlock Text="Поиск пользователя по нику" 
+                <!-- Search Artist -->
+                <TextBlock Text="Поиск артиста по имени" 
                           FontSize="14"
                           Foreground="#B0B0B0"
                           Margin="0,0,0,8"/>
@@ -81,14 +81,14 @@
                     </Grid.ColumnDefinitions>
                     
                     <TextBox Grid.Column="0"
-                            materialDesign:HintAssist.Hint="Ник пользователя"
-                            Text="{Binding SearchNickname, UpdateSourceTrigger=PropertyChanged}"
+                            materialDesign:HintAssist.Hint="Имя артиста"
+                            Text="{Binding SearchArtistName, UpdateSourceTrigger=PropertyChanged}"
                             Style="{StaticResource ModernTextBox}"
                             Margin="0,0,12,0"/>
                     
                     <Button Grid.Column="1"
                            Content="🔍 Найти"
-                           Command="{Binding SearchUserCommand}"
+                           Command="{Binding SearchArtistCommand}"
                            Style="{StaticResource ModernRoundedButton}"
                            IsEnabled="{Binding IsSearching, Converter={StaticResource InverseBooleanConverter}}"/>
                 </Grid>
@@ -101,32 +101,28 @@
                           TextWrapping="Wrap"
                           Visibility="{Binding SearchErrorMessage, Converter={StaticResource NullToVisibilityConverter}}"/>
 
-                <!-- Found User -->
+                <!-- Found Artist -->
                 <Border Background="#2D2D2D" 
                        CornerRadius="8" 
                        Padding="12,8" 
                        Margin="0,0,0,16"
-                       Visibility="{Binding FoundUser, Converter={StaticResource NullToVisibilityConverter}}">
+                       Visibility="{Binding FoundArtist, Converter={StaticResource NullToVisibilityConverter}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="{Binding FoundUser.PublicIdentifier}"
-                                      FontSize="14"
-                                      FontWeight="SemiBold"
-                                      Foreground="White"
-                                      Margin="0,0,0,4"/>
-                            <TextBlock Text="{Binding FoundUser.Login}"
-                                      FontSize="12"
-                                      Foreground="#B0B0B0"/>
-                        </StackPanel>
+                        <TextBlock Grid.Column="0"
+                                  Text="{Binding FoundArtist.Name}"
+                                  FontSize="14"
+                                  FontWeight="SemiBold"
+                                  Foreground="White"
+                                  VerticalAlignment="Center"/>
                         
                         <Button Grid.Column="1"
                                Content="➕ Добавить"
-                               Command="{Binding AddFoundUserAsArtistCommand}"
+                               Command="{Binding AddFoundArtistAsAuthorCommand}"
                                Style="{StaticResource ModernRoundedButton}"
                                IsEnabled="{Binding IsLoading, Converter={StaticResource InverseBooleanConverter}}"/>
                     </Grid>
@@ -195,6 +191,46 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Visibility Section -->
+                <TextBlock Text="Видимость" 
+                          FontSize="18"
+                          FontWeight="SemiBold"
+                          Foreground="White"
+                          Margin="0,24,0,16"/>
+
+                <TextBlock Text="Статус видимости" 
+                          FontSize="14"
+                          Foreground="#B0B0B0"
+                          Margin="0,0,0,8"/>
+
+                <ComboBox ItemsSource="{Binding AvailableVisibilityStatuses}"
+                         SelectedValuePath="Id"
+                         SelectedValue="{Binding SelectedVisibilityStatusId}"
+                         Style="{StaticResource ModernComboBox}"
+                         Margin="0,0,0,16">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" Foreground="White"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <TextBlock Text="Когда сделать публичным (опционально)" 
+                          FontSize="14"
+                          Foreground="#B0B0B0"
+                          Margin="0,0,0,8"/>
+
+                <DatePicker SelectedDate="{Binding SetPublicOnDate}"
+                           Style="{StaticResource ModernDatePicker}"
+                           Margin="0,0,0,16"/>
+
+                <Button Content="Сохранить видимость"
+                       Command="{Binding UpdateTrackVisibilityCommand}"
+                       Style="{StaticResource ModernRoundedButton}"
+                       HorizontalAlignment="Stretch"
+                       Margin="0,0,0,24"
+                       IsEnabled="{Binding IsLoading, Converter={StaticResource InverseBooleanConverter}}"/>
 
                 <!-- Messages -->
                 <TextBlock Text="{Binding ErrorMessage}"

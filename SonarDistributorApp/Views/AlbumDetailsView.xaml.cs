@@ -49,13 +49,13 @@ public partial class AlbumDetailsView : UserControl
             return;
         }
 
-        if (_userService == null)
+        if (_albumService == null)
         {
             MessageBox.Show("Сервисы не инициализированы", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
-        var editViewModel = new TrackEditViewModel(_trackService, _userService, track);
+        var editViewModel = new TrackEditViewModel(_trackService, _albumService, track);
         editViewModel.TrackUpdated += (updatedTrack) =>
         {
             if (DataContext is AlbumDetailsViewModel albumViewModel)
@@ -83,7 +83,6 @@ public partial class AlbumDetailsView : UserControl
 
         if (openFileDialog.ShowDialog() == true)
         {
-            CoverPathTextBox.Text = openFileDialog.FileName;
             if (DataContext is AlbumDetailsViewModel viewModel)
             {
                 viewModel.UpdateCoverCommand.Execute(openFileDialog.FileName);

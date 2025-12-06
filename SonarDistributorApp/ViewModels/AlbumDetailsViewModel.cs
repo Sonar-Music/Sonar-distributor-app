@@ -31,6 +31,51 @@ public partial class AlbumDetailsViewModel : ObservableObject
     [ObservableProperty]
     private string newAlbumName;
 
+    // Visibility properties
+    [ObservableProperty]
+    private VisibilityStateDTO? visibilityState;
+
+    [ObservableProperty]
+    private ObservableCollection<VisibilityStatusDTO> availableVisibilityStatuses = new();
+
+    [ObservableProperty]
+    private int? selectedVisibilityStatusId;
+
+    [ObservableProperty]
+    private DateTime? setPublicOnDate;
+
+    partial void OnSelectedVisibilityStatusIdChanged(int? value)
+    {
+        OnPropertyChanged(nameof(SelectedStatusName));
+    }
+
+    partial void OnSetPublicOnDateChanged(DateTime? value)
+    {
+        OnPropertyChanged(nameof(SetPublicOnDateText));
+    }
+
+    public string SelectedStatusName
+    {
+        get
+        {
+            if (!SelectedVisibilityStatusId.HasValue)
+                return "Не выбран";
+            
+            var status = AvailableVisibilityStatuses.FirstOrDefault(s => s.Id == SelectedVisibilityStatusId.Value);
+            return status?.Name ?? "Не выбран";
+        }
+    }
+
+    public string SetPublicOnDateText
+    {
+        get
+        {
+            if (!SetPublicOnDate.HasValue)
+                return "Не установлено";
+            return SetPublicOnDate.Value.ToString("dd.MM.yyyy");
+        }
+    }
+
     public event Action<TrackDTO>? TrackUpdated;
 
     public AlbumDetailsViewModel(AlbumService albumService, TrackService trackService, AlbumResponseDTO album)
@@ -42,6 +87,9 @@ public partial class AlbumDetailsViewModel : ObservableObject
         
         // Load tracks immediately when view model is created
         LoadTracksCommand.ExecuteAsync(null);
+        
+        // Загружаем статусы видимости, затем текущее состояние
+        _ = LoadVisibilityAndStatusAsync();
     }
 
     [RelayCommand]
@@ -197,6 +245,124 @@ public partial class AlbumDetailsViewModel : ObservableObject
     {
         if (track == null) return;
         TrackUpdated?.Invoke(track);
+    }
+
+    private async Task LoadVisibilityAndStatusAsync()
+    {
+        await LoadVisibilityStatusesAsync();
+        await LoadAlbumVisibilityAsync();
+    }
+
+    [RelayCommand]
+    private async Task LoadVisibilityStatusesAsync()
+    {
+        try
+        {
+            var response = await _albumService.GetVisibilityStatusesAsync();
+            if (response.Success && response.Data != null)
+            {
+                       AvailableVisibilityStatuses.Clear();
+                       foreach (var status in response.Data)
+                       {
+                           AvailableVisibilityStatuses.Add(status);
+                       }
+                       
+                       // Уведомляем об изменении computed properties
+                       OnPropertyChanged(nameof(SelectedStatusName));
+                   }
+        }
+        catch (Exception ex)
+        {
+            LogService.LogError($"Ошибка загрузки статусов видимости: {ex.Message}", ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadAlbumVisibilityAsync()
+    {
+        try
+        {
+            var response = await _albumService.GetAlbumVisibilityAsync(Album.Id);
+            if (response.Success && response.Data != null)
+            {
+                VisibilityState = response.Data;
+                
+                // Устанавливаем SelectedVisibilityStatusId только если статусы уже загружены
+                // и выбранный статус существует в списке
+                if (AvailableVisibilityStatuses.Any(s => s.Id == response.Data.StatusId))
+                {
+                    SelectedVisibilityStatusId = response.Data.StatusId;
+                }
+                else if (AvailableVisibilityStatuses.Any())
+                {
+                    // Если текущий статус не найден, используем первый доступный
+                    SelectedVisibilityStatusId = AvailableVisibilityStatuses.First().Id;
+                }
+                
+                SetPublicOnDate = response.Data.SetPublicOn;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.LogError($"Ошибка загрузки видимости альбома: {ex.Message}", ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAlbumVisibilityAsync()
+    {
+        // Проверяем, что статусы загружены
+        if (!AvailableVisibilityStatuses.Any())
+        {
+            ErrorMessage = "Статусы видимости еще не загружены. Пожалуйста, подождите...";
+            return;
+        }
+
+        if (!SelectedVisibilityStatusId.HasValue || SelectedVisibilityStatusId.Value <= 0)
+        {
+            ErrorMessage = "Выберите статус видимости";
+            return;
+        }
+
+        // Проверяем, что выбранный статус существует в списке доступных
+        if (!AvailableVisibilityStatuses.Any(s => s.Id == SelectedVisibilityStatusId.Value))
+        {
+            ErrorMessage = "Выбранный статус видимости недействителен";
+            return;
+        }
+
+        IsLoading = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            var updateDto = new UpdateVisibilityStateDTO
+            {
+                VisibilityStatusId = SelectedVisibilityStatusId.Value,
+                SetPublicOn = SetPublicOnDate
+            };
+
+            var response = await _albumService.UpdateAlbumVisibilityAsync(Album.Id, updateDto);
+            if (response.Success)
+            {
+                SuccessMessage = "Видимость альбома успешно обновлена";
+                // Перезагружаем состояние видимости
+                await LoadAlbumVisibilityAsync();
+            }
+            else
+            {
+                ErrorMessage = response.Message ?? "Ошибка обновления видимости";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка: {ex.Message}";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
     }
 }
 
